@@ -378,8 +378,9 @@ link and deletes it (on the Free plan, where deleting is a paid feature, it disa
 
 For maintainers. Releases are published from GitHub, never from a laptop:
 
-1. Bump `version` in `package.json` (semver) and add its section to `CHANGELOG.md`
-   (`## [x.y.z] - YYYY-MM-DD`).
+1. Bump the version in both `package.json` and `src/version.ts` (semver; it is the `User-Agent`
+   the client sends), and add its section to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD`). A test
+   fails when the two versions differ, and the workflow runs the tests before publishing.
 2. Merge to `main`.
 3. The Release workflow (`.github/workflows/release.yml`) runs on any `package.json` change on
    `main`. If that exact version isn't on npm yet, it runs lint, typecheck, tests and build, then

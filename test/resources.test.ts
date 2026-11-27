@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { VERSION } from "../src/index.js";
 import { API_KEY, BASE, client, json, mockFetch, page } from "./helpers.js";
 
 const LINK_ID = "11111111-1111-4111-8111-111111111111";
@@ -21,7 +22,7 @@ describe("request basics", () => {
     expect(c.url.toString()).toBe(`${BASE}/me`);
     expect(c.headers.authorization).toBe(`Bearer ${API_KEY}`);
     expect(c.headers.accept).toBe("application/json");
-    expect(c.headers["user-agent"]).toBe("sendurl-node/0.1.0");
+    expect(c.headers["user-agent"]).toBe(`sendurl-node/${VERSION}`);
     expect(c.headers["content-type"]).toBeUndefined();
   });
 
