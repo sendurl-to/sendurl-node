@@ -383,12 +383,19 @@ For maintainers. Releases are published from GitHub, never from a laptop:
 2. Merge to `main`.
 3. The Release workflow (`.github/workflows/release.yml`) runs on any `package.json` change on
    `main`. If that exact version isn't on npm yet, it runs lint, typecheck, tests and build, then
-   publishes it with provenance. Then it creates the `vx.y.z` tag and a GitHub Release whose notes are
-   that version's CHANGELOG section. A version already on npm is skipped, so other `package.json`
+   publishes it with provenance, and creates the `vx.y.z` tag on that commit with a GitHub Release
+   whose notes are the version's CHANGELOG section. A prerelease (`x.y.z-beta.1`) is published under
+   the npm dist-tag `next` (so `npm install sendurl` keeps getting the latest stable) and marked as a
+   prerelease on GitHub. A version already on npm is not published again, so other `package.json`
    edits publish nothing.
 
-It can also be started by hand (Actions → Release → Run workflow), for example to create a release
-that a failed run left out. The npm token is the repository secret `NPM_TOKEN`.
+It can also be started by hand (Actions → Release → Run workflow, on `main`). When the version is
+already on npm but has no GitHub Release yet (a failed run, or a version published by hand), the
+run creates it on the commit npm recorded for that version (its `gitHead`), never on the current
+`main`. Without a `gitHead` that is a commit of this repository, it only warns.
+
+Releases run from `main` only. The npm token is the secret `NPM_TOKEN` of the `npm` environment,
+whose deployment branch policy allows only `main`.
 
 ## Links
 

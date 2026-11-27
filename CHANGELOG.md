@@ -9,7 +9,8 @@ All notable changes to this package are documented here. The format follows
 ### Added
 
 - Release workflow: a version bump in `package.json` merged to `main` is published to npm with
-  provenance, then tagged and released on GitHub with its CHANGELOG section as notes.
+  provenance, then tagged and released on GitHub with its CHANGELOG section as notes. Prereleases
+  go to the `next` dist-tag; a version already on npm is released on its recorded `gitHead`.
 
 ### Changed
 

@@ -2,7 +2,10 @@ name: Release
 
 # Releasing = bump "version" in package.json (and CHANGELOG.md), merge to main.
 # This publishes that version to npm (with provenance) if it isn't there yet,
-# then creates the v<version> tag and GitHub Release from CHANGELOG.md.
+# then creates the v<version> tag and GitHub Release from CHANGELOG.md. A
+# prerelease (x.y.z-…) goes to the npm dist-tag "next" and is a GitHub
+# prerelease. The npm token is a secret of the "npm" environment, which only
+# main may deploy to.
 on:
   push:
     branches: [main]
@@ -20,14 +23,23 @@ concurrency:
 jobs:
   check:
     name: Check npm
+    # Releases come from main only (a dispatch on another branch is skipped;
+    # the script refuses one too).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.check.outputs.name }}
       version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+      dist_tag: ${{ steps.check.outputs.dist_tag }}
       publish: ${{ steps.check.outputs.publish }}
       release: ${{ steps.check.outputs.release }}
+      target: ${{ steps.check.outputs.target }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # to check that npm's gitHead is a commit of this repository
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -35,6 +47,7 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: ./scripts/release-check.sh
 
   publish:
@@ -42,11 +55,15 @@ jobs:
     needs: check
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    # NPM_TOKEN lives in this environment; its branch policy allows main only.
+    environment: npm
     permissions:
       contents: read
       id-token: write # npm provenance
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -60,15 +77,17 @@ jobs:
       - run: pnpm build
       # --ignore-scripts: prepublishOnly would run the four checks above again.
       - name: npm publish
-        run: npm publish --provenance --access public --ignore-scripts
+        run: npm publish --provenance --access public --ignore-scripts --tag "$DIST_TAG"
         env:
+          DIST_TAG: ${{ needs.check.outputs.dist_tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   release:
     name: Tag and GitHub Release
     needs: [check, publish]
-    # After a successful publish, or when the version is already on npm but
-    # its release is missing (a re-run after the release step failed).
+    # After a successful publish (on this run's commit), or when the version
+    # is already on npm but its release is missing (on the commit npm recorded
+    # as its gitHead; none when that isn't a commit of this repository).
     if: >-
       always() &&
       needs.check.result == 'success' &&
@@ -79,6 +98,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # gh uses the API with GH_TOKEN; nothing is pushed
       - name: Release notes from CHANGELOG.md
         env:
           VERSION: ${{ needs.check.outputs.version }}
@@ -86,13 +107,23 @@ jobs:
       - name: Create the tag and release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.check.outputs.version }}
+          TARGET: ${{ needs.check.outputs.target }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
         run: |
+          if ! [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::No valid target commit for v$VERSION."
+            exit 1
+          fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "::notice::Release v$VERSION already exists."
             exit 0
           fi
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
           gh release create "v$VERSION" \
-            --target "$GITHUB_SHA" \
+            --target "$TARGET" \
             --title "v$VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "${flags[@]}"
