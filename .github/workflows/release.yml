@@ -1,25 +1,54 @@
 name: Release
 
+# Releasing = bump "version" in package.json (and CHANGELOG.md), merge to main.
+# This publishes that version to npm (with provenance) if it isn't there yet,
+# then creates the v<version> tag and GitHub Release from CHANGELOG.md.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Two publishes never race; a queued run waits for the running one.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
+  check:
+    name: Check npm
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.check.outputs.name }}
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Is this version already on npm?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/release-check.sh
+
   publish:
-    # Switched off until the npm account and its publish token exist. To turn
-    # it on: create the NPM_TOKEN repository secret, then delete the `if:` line.
-    if: false
+    name: Publish to npm
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # npm provenance
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -29,8 +58,41 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: Check the tag matches package.json
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm publish --provenance --access public
+      # --ignore-scripts: prepublishOnly would run the four checks above again.
+      - name: npm publish
+        run: npm publish --provenance --access public --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  release:
+    name: Tag and GitHub Release
+    needs: [check, publish]
+    # After a successful publish, or when the version is already on npm but
+    # its release is missing (a re-run after the release step failed).
+    if: >-
+      always() &&
+      needs.check.result == 'success' &&
+      needs.check.outputs.release == 'true' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: ./scripts/changelog-section.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+      - name: Create the tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::notice::Release v$VERSION already exists."
+            exit 0
+          fi
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

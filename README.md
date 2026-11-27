@@ -369,6 +369,22 @@ SENDURL_BASE_URL=http://localhost:1911/api/v1 SENDURL_API_KEY=snu_… pnpm test:
 The integration suite is skipped unless both variables are set. Use a test workspace: it creates one
 link and deletes it (on the Free plan, where deleting is a paid feature, it disables it instead).
 
+## Releasing
+
+For maintainers. Releases are published from GitHub, never from a laptop:
+
+1. Bump `version` in `package.json` (semver) and add its section to `CHANGELOG.md`
+   (`## [x.y.z] - YYYY-MM-DD`).
+2. Merge to `main`.
+3. The Release workflow (`.github/workflows/release.yml`) runs on any `package.json` change on
+   `main`. If that exact version isn't on npm yet, it runs lint, typecheck, tests and build, then
+   publishes it with provenance. Then it creates the `vx.y.z` tag and a GitHub Release whose notes are
+   that version's CHANGELOG section. A version already on npm is skipped, so other `package.json`
+   edits publish nothing.
+
+It can also be started by hand (Actions → Release → Run workflow), for example to create a release
+that a failed run left out. The npm token is the repository secret `NPM_TOKEN`.
+
 ## License
 
 MIT. Copyright (c) 2026 DRG Technologies and Consultancy.

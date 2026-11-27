@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Release workflow: a version bump in `package.json` merged to `main` is published to npm with
+  provenance, then tagged and released on GitHub with its CHANGELOG section as notes.
+
 ## [0.1.0] - Unreleased
 
 ### Added
