@@ -15,8 +15,11 @@
   "keywords": [
     "sendurl",
     "url-shortener",
+    "link-shortener",
     "short-links",
+    "link-analytics",
     "qr-code",
+    "utm",
     "analytics",
     "api",
     "sdk"

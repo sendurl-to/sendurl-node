@@ -11,6 +11,11 @@ All notable changes to this package are documented here. The format follows
 - Release workflow: a version bump in `package.json` merged to `main` is published to npm with
   provenance, then tagged and released on GitHub with its CHANGELOG section as notes.
 
+### Changed
+
+- README: an intro to SendURL, how to get an API key, links to the feature pages, pricing and docs,
+  and a Links section. More npm keywords.
+
 ## [0.1.0] - Unreleased
 
 ### Added

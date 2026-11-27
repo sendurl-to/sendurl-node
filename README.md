@@ -1,7 +1,8 @@
 # SendURL for JavaScript and TypeScript
 
-The official client for the [SendURL](https://sendurl.to) REST API: create short links, read their
-clicks and analytics, and manage folders, tags and domains from Node.js, Deno, Bun or an edge runtime.
+[SendURL](https://sendurl.to) is a URL shortener with click analytics, QR codes and custom domains. This is the
+official client for its [REST API](https://sendurl.to/features/api) ([API reference](https://sendurl.to/docs)): create short links, read
+their clicks and analytics, and manage folders, tags and domains from Node.js, Deno, Bun or an edge runtime.
 
 - Typed requests and responses, written from the API reference
 - Zero runtime dependencies (uses the platform's `fetch`)
@@ -19,7 +20,7 @@ npm install sendurl
 
 ## Quick start
 
-Create an API key in the SendURL console (API keys page), then:
+[Create a free SendURL account](https://console.sendurl.to/signup), then create an API key on the console's [API keys page](https://console.sendurl.to/api-keys), then:
 
 ```ts
 import { SendURL } from "sendurl";
@@ -90,6 +91,8 @@ me.key?.scopes; // null = every scope
 ```
 
 ### Links
+
+A link can also send phones to [mobile app targets](https://sendurl.to/features/mobile-targets), [expire](https://sendurl.to/features/link-expiration) or ask for a [password](https://sendurl.to/features/password-protected-links), carry a [styled QR code](https://sendurl.to/features/qr-codes) and a [custom link preview](https://sendurl.to/features/link-previews), and split its visitors in an [A/B test](https://sendurl.to/features/ab-testing).
 
 ```ts
 // Create (POST /links). Only destinationUrl is required.
@@ -167,7 +170,7 @@ is `true`.
 
 #### CSV export
 
-`links.export()` streams every matching link as CSV (UTF-8 with a byte order mark). It takes the
+`links.export()` streams every matching link as a [CSV export](https://sendurl.to/features/export) (UTF-8 with a byte order mark). It takes the
 same filters as `list()` (`q`, `status`, `tagIds`, `folderId`) and is not paginated.
 
 ```ts
@@ -188,7 +191,7 @@ await once(file, "finish");
 
 ### Analytics
 
-Analytics cover a date range (`from` and `to` as `YYYY-MM-DD`, inclusive, in `tz`), limited to your
+[Analytics](https://sendurl.to/features/link-analytics) cover a date range (`from` and `to` as `YYYY-MM-DD`, inclusive, in `tz`), limited to your
 plan's history (Free: today and the 7 days before it). Scope them to a `folderId` or a `linkId`, or
 leave both out to read the whole workspace.
 
@@ -220,6 +223,8 @@ const first = await sendurl.analytics.clicksPage({ from: "2026-11-01", to: "2026
 first.pagination.total; // the range's click count (first page only)
 ```
 
+The `utm` breakdown reads the [UTM parameters](https://sendurl.to/features/utm) in each link's destination URL; the free [UTM builder](https://sendurl.to/tools/utm-builder) writes them for you.
+
 Analytics are shared capacity: send these requests one after another, not in parallel. When they are
 busy the API answers 503 `analytics_unavailable` with `Retry-After`, which the client retries for you.
 
@@ -235,7 +240,7 @@ const folder = await sendurl.folders.create({ name: "Campaigns" }); // 409 proje
 
 ### Tags
 
-Read only for API keys (tags are managed in the console).
+Read only for API keys ([tags](https://sendurl.to/features/folders-and-tags) are managed in the console).
 
 ```ts
 const tags = await sendurl.tags.list().toArray();
@@ -244,7 +249,7 @@ const tagsPage = await sendurl.tags.listPage(); // tagsPage.usage: { tagsUsed, t
 
 ### Domains
 
-Read only for API keys. Answers 503 `domains_unavailable` while custom domains are switched off.
+Read only for API keys: [custom domains](https://sendurl.to/features/custom-domains) are added in the console. Answers 503 `domains_unavailable` while custom domains are switched off.
 
 ```ts
 for await (const domain of sendurl.domains.list()) console.log(domain.hostname, domain.status);
@@ -289,7 +294,7 @@ Every error the client raises is a `SendURLError` (the one exception is a call y
 |---|---|
 | `BadRequestError` | 400: `validation_error`, `range_outside_history`, … |
 | `AuthenticationError` | 401: `missing_token`, `invalid_token`, `invalid_api_key` |
-| `PermissionDeniedError` | 403: `insufficient_scope`, `plan_upgrade_required`, `link_limit_reached`, … |
+| `PermissionDeniedError` | 403: `insufficient_scope`, `plan_upgrade_required` (a [paid plan](https://sendurl.to/pricing) feature), `link_limit_reached`, … |
 | `NotFoundError` | 404: `link_not_found`, `click_not_found`, `domain_not_found`, … |
 | `ConflictError` | 409: `slug_taken`, `project_name_taken`, `domain_not_active` |
 | `UnprocessableEntityError` | 422: `unsafe_destination`, `too_many_urls` |
@@ -384,6 +389,16 @@ For maintainers. Releases are published from GitHub, never from a laptop:
 
 It can also be started by hand (Actions → Release → Run workflow), for example to create a release
 that a failed run left out. The npm token is the repository secret `NPM_TOKEN`.
+
+## Links
+
+- [SendURL website](https://sendurl.to): the URL shortener this SDK talks to
+- [API reference](https://sendurl.to/docs): every endpoint, field and error code
+- [Plans and pricing](https://sendurl.to/pricing): limits and the features each plan includes
+- [Free URL shortener](https://sendurl.to/free-url-shortener): shorten a link without an account
+- [Free link tools](https://sendurl.to/tools): a [UTM builder](https://sendurl.to/tools/utm-builder), a [QR code generator](https://sendurl.to/tools/qr-code-generator) and more
+- [Guides](https://sendurl.to/guides) and the [SendURL blog](https://sendurl.to/blog)
+- [SendURL console](https://console.sendurl.to): your links, analytics and API keys
 
 ## License
 
