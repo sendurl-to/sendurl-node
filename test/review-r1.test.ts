@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionError, SendURL, SendURLError, TimeoutError } from "../src/index.js";
-import { API_KEY, BASE, client, json, mockFetch } from "./helpers.js";
+import { API_KEY, BASE, client, drive, json, mockFetch, withFakeTimers } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 /** A CSV body that sends one chunk, then stalls until cancelled. */
@@ -89,7 +90,7 @@ describe("redirects and baseUrl (M2)", () => {
 
   it("a thrown error mentioning a redirect is a plain connection_error, retried on GET", async () => {
     const m = mockFetch(new TypeError("fetch failed", { cause: new Error("unexpected redirect") }), json({ via: "key" }));
-    await expect(client(m.fetch, { maxRetries: 1 }).account.get()).resolves.toMatchObject({ via: "key" });
+    await withFakeTimers(() => expect(drive(client(m.fetch, { maxRetries: 1, timeoutMs: 0 }).account.get())).resolves.toMatchObject({ via: "key" }));
     expect(m.calls).toHaveLength(2);
     const m2 = mockFetch(new TypeError("Invalid redirect value, must be one of \"follow\" or \"manual\""));
     const err = (await client(m2.fetch).account.get().catch((e: unknown) => e)) as ConnectionError;

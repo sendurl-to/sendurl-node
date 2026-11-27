@@ -15,7 +15,7 @@ import {
   UnprocessableEntityError,
 } from "../src/index.js";
 import { parseRetryAfter, retryDelayMs } from "../src/core.js";
-import { API_KEY, BASE, client, json, mockFetch } from "./helpers.js";
+import { API_KEY, BASE, client, drive, json, mockFetch, until, withFakeTimers } from "./helpers.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -111,26 +111,35 @@ describe("error classes", () => {
 });
 
 describe("retries", () => {
-  it("retries a GET on 503, honouring Retry-After", async () => {
-    vi.useFakeTimers();
-    const m = mockFetch(json({ error: "analytics_unavailable", message: "busy" }, 503, { "retry-after": "2" }), json({ kpis: { clicks: 5 } }));
-    const p = client(m.fetch, { maxRetries: 2 }).analytics.overview({ from: "2026-11-01", to: "2026-11-01" });
-    await vi.advanceTimersByTimeAsync(1999);
-    expect(m.calls).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(p).resolves.toMatchObject({ kpis: { clicks: 5 } });
-    expect(m.calls).toHaveLength(2);
-  });
+  it("retries a GET on 503, honouring Retry-After", () =>
+    withFakeTimers(async (delays) => {
+      const m = mockFetch(json({ error: "analytics_unavailable", message: "busy" }, 503, { "retry-after": "2" }), json({ kpis: { clicks: 5 } }));
+      const p = client(m.fetch, { maxRetries: 2, timeoutMs: 0 }).analytics.overview({ from: "2026-11-01", to: "2026-11-01" });
+      // The 503 was read and the 2 s wait scheduled; no fake time has passed yet.
+      await until(() => delays().includes(2000), "the Retry-After wait");
+      expect(m.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(m.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(drive(p)).resolves.toMatchObject({ kpis: { clicks: 5 } });
+      expect(m.calls).toHaveLength(2);
+    }));
 
-  it("retries a GET on network errors, 429, 502 and 504, up to maxRetries", async () => {
-    const m = mockFetch(new TypeError("fetch failed"), json({ error: "rate_limited", message: "slow" }, 429, { "retry-after": "0" }), json({}, 502), json({}, 504));
-    const err = await client(m.fetch, { maxRetries: 3 })
-      .account.get({ maxRetries: 3 })
-      .catch((e: unknown) => e);
-    // 4 attempts: the 4th answer (504) is thrown after the last retry.
-    expect(m.calls).toHaveLength(4);
-    expect(err).toMatchObject({ status: 504 });
-  }, 20_000);
+  it("retries a GET on network errors, 429, 502 and 504, up to maxRetries", () =>
+    withFakeTimers(async (delays) => {
+      const m = mockFetch(new TypeError("fetch failed"), json({ error: "rate_limited", message: "slow" }, 429, { "retry-after": "0" }), json({}, 502), json({}, 504));
+      const err = await drive(client(m.fetch, { maxRetries: 3, timeoutMs: 0 }).account.get()).catch((e: unknown) => e);
+      // 4 attempts: the 4th answer (504) is thrown after the last retry.
+      expect(m.calls).toHaveLength(4);
+      expect(err).toMatchObject({ status: 504 });
+      // Waits: backoff after the network error (attempt 0), Retry-After 0 after the 429, backoff after the 502 (attempt 2).
+      const [w0, w1, w2] = delays();
+      expect(w0).toBeGreaterThanOrEqual(375);
+      expect(w0).toBeLessThanOrEqual(500);
+      expect(w1).toBe(0);
+      expect(w2).toBeGreaterThanOrEqual(1500);
+      expect(w2).toBeLessThanOrEqual(2000);
+    }));
 
   it("gives up after maxRetries and throws the last error", async () => {
     const m = mockFetch(json({ error: "service_unavailable", message: "down" }, 503, { "retry-after": "0" }));
@@ -198,19 +207,20 @@ describe("timeouts and aborts", () => {
     expect(err.message).toContain("20 ms");
   });
 
-  it("retries a timed-out GET, not a timed-out POST", async () => {
+  it("retries a timed-out GET, not a timed-out POST", () =>
+    withFakeTimers(async () => {
     let n = 0;
     const counting = (input: string, init?: RequestInit) => {
       n++;
       return hang(input, init);
     };
     const c = new SendURL({ apiKey: API_KEY, baseUrl: BASE, fetch: counting, timeoutMs: 10, maxRetries: 1 });
-    await expect(c.account.get()).rejects.toBeInstanceOf(TimeoutError);
+    await expect(drive(c.account.get())).rejects.toBeInstanceOf(TimeoutError);
     expect(n).toBe(2);
     n = 0;
-    await expect(c.links.create({ destinationUrl: "https://x.test" })).rejects.toBeInstanceOf(TimeoutError);
+    await expect(drive(c.links.create({ destinationUrl: "https://x.test" }))).rejects.toBeInstanceOf(TimeoutError);
     expect(n).toBe(1);
-  }, 10_000);
+    }));
 
   it("a per-call timeout overrides the client's", async () => {
     const c = new SendURL({ apiKey: API_KEY, baseUrl: BASE, fetch: hang, timeoutMs: 60_000, maxRetries: 0 });
