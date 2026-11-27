@@ -5,6 +5,13 @@
   "license": "MIT",
   "author": "DRG Technologies and Consultancy",
   "homepage": "https://sendurl.to",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sendurl-to/sendurl-node.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sendurl-to/sendurl-node/issues"
+  },
   "keywords": [
     "sendurl",
     "url-shortener",
