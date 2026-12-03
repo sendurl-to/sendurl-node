@@ -168,8 +168,7 @@ export class Transport {
 
   /** A JSON request; resolves with the parsed body. */
   async json<T>(method: HttpMethod, path: string, args: SendArgs = {}): Promise<T> {
-    const { response, done } = await this.#send(method, path, args, true);
-    try {
+    const { data } = await this.#send<T>(method, path, args, true, async (response) => {
       const text = await response.text();
       if (text === "") return undefined as T;
       try {
@@ -183,11 +182,8 @@ export class Transport {
           cause: this.#safeCause(cause),
         });
       }
-    } catch (error) {
-      throw this.#readFailure(error, done);
-    } finally {
-      done.clear();
-    }
+    });
+    return data as T;
   }
 
   /**
@@ -259,7 +255,7 @@ export class Transport {
     return new ConnectionError({ code: "connection_error", message: this.#scrub(`Reading the response failed: ${messageOf(error)}`), cause: this.#safeCause(error) });
   }
 
-  async #send(method: HttpMethod, path: string, args: SendArgs, keepTimer: boolean): Promise<{ response: Response; done: AttemptState }> {
+  async #send<T>(method: HttpMethod, path: string, args: SendArgs, keepTimer: boolean, readSuccess?: (response: Response) => Promise<T>): Promise<{ response: Response; done: AttemptState; data?: T }> {
     const url = `${this.baseUrl}${path}${buildQuery(args.query)}`;
     const hasBody = args.body !== undefined;
     const init: RequestInit = {
@@ -308,6 +304,21 @@ export class Transport {
       }
 
       if (response.ok) {
+        if (readSuccess) {
+          try {
+            const data = await readSuccess(response);
+            state.clear();
+            return { response, done: state, data };
+          } catch (cause) {
+            const failure = this.#readFailure(cause, state);
+            state.clear();
+            if (!state.userAborted() && attempt < maxRetries && (failure instanceof ConnectionError || failure instanceof TimeoutError)) {
+              await sleep(retryDelayMs(attempt), args.signal);
+              continue;
+            }
+            throw failure;
+          }
+        }
         if (!keepTimer) state.clear();
         return { response, done: state };
       }
