@@ -164,18 +164,30 @@ describe("SENDURL_BASE_URL fallback", () => {
 });
 
 describe("qrStyle (v: 1 added)", () => {
-  it("adds v: 1 on create and update when it is left out, keeps it when given, leaves null alone", async () => {
+  it.each(["create", "update"] as const)("serializes %s QR styles without changing caller input", async (method) => {
     const m = mockFetch(json({}));
     const c = client(m.fetch);
     const style = { fg: "#111111", bg: "#ffffff", dots: "dots" as const, corners: "rounded" as const };
-    await c.links.create({ destinationUrl: "https://x.test", qrStyle: style });
-    await c.links.update("id", { qrStyle: style });
-    await c.links.update("id", { qrStyle: { v: 1, ...style } });
-    await c.links.update("id", { qrStyle: null });
-    expect(m.calls[0]!.body).toEqual({ destinationUrl: "https://x.test", qrStyle: { v: 1, ...style } });
-    expect(m.calls[1]!.body).toEqual({ qrStyle: { v: 1, ...style } });
-    expect(m.calls[2]!.body).toEqual({ qrStyle: { v: 1, ...style } });
-    expect(m.calls[3]!.body).toEqual({ qrStyle: null });
-    expect(Object.keys((m.calls[0]!.body as { qrStyle: object }).qrStyle).sort()).toEqual(["bg", "corners", "dots", "fg", "v"]);
+    const omitted = Object.freeze({ ...style });
+    const undefinedVersion = Object.freeze({ ...style, v: undefined });
+    const explicitVersion = Object.freeze({ ...style, v: 1 as const });
+
+    for (const qrStyle of [omitted, undefinedVersion, explicitVersion, null]) {
+      if (method === "create") await c.links.create({ destinationUrl: "https://x.test", qrStyle });
+      else await c.links.update("id", { qrStyle });
+    }
+
+    const expected = [
+      { v: 1, ...style },
+      { v: 1, ...style },
+      { v: 1, ...style },
+      null,
+    ];
+    expect(m.calls.map((call) => call.body)).toEqual(expected.map((qrStyle) =>
+      method === "create" ? { destinationUrl: "https://x.test", qrStyle } : { qrStyle },
+    ));
+    expect(omitted).toEqual(style);
+    expect(undefinedVersion).toEqual({ ...style, v: undefined });
+    expect(explicitVersion).toEqual({ ...style, v: 1 });
   });
 });

@@ -22,7 +22,7 @@ import type {
 function linkBody<T extends { qrStyle?: QrStyleInput | null }>(params: T): T {
   const style = params.qrStyle;
   if (style && typeof style === "object" && style.v === undefined) {
-    return { ...params, qrStyle: { v: 1, ...style } };
+    return { ...params, qrStyle: { ...style, v: 1 } };
   }
   return params;
 }
